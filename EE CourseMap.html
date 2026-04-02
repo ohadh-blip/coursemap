@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <!-- Interactive Curriculum Map - Created and Designed by Ohad Heifetz -->
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="author" content="Ohad Heifetz">
+    <meta name="description" content="מערכת אסטרטגית לתכנון תואר בהנדסת חשמל - פותח ע״י Ohad Heifetz">
+    <title>CourseMap 🧭 - מפת מסלולי הנדסת חשמל - גרסה תשפ"ו</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+    <style>
+        body { 
+            font-family: system-ui, -apple-system, sans-serif; 
+            background-color: #f8fafc; 
+        }
+        #network-container { 
+            width: 100%; 
+            height: 60vh; 
+            min-height: 400px;
+            border-bottom: 1px solid #e2e8f0; 
+            background-color: #ffffff; 
+            border-top-left-radius: 0.75rem;
+            border-top-right-radius: 0.75rem;
+        }
+        canvas {
+            outline: none;
+        }
+        
+        .list-btn {
+            transition: all 0.2s ease;
+        }
+        
+        /* בחירת קורסי מסלול סטנדרטית */
+        .list-btn.active-course {
+            background-color: #3b82f6 !important;
+            color: white !important;
+            border-color: #2563eb !important;
+            box-shadow: 0 4px 6px -1px rgba(59, 130, 246, 0.5);
+        }
+        .list-btn.active-track {
+            background-color: #1e293b !important;
+            color: white !important;
+            border-color: #0f172a !important;
+            box-shadow: 0 4px 6px -1px rgba(30, 41, 59, 0.5);
+        }
+        .list-btn.highlighted-relation {
+            background-color: #dbeafe !important;
+            color: #1e3a8a !important;
+            border-color: #bfdbfe !important;
+        }
+        
+        /* דרישות קדם (כתום) ואפקט דומינו (ירוק) - חזק ובולט */
+        .prereq-course {
+            border-color: #ea580c !important;
+            background-color: #fff7ed !important;
+            color: #9a3412 !important;
+            border-width: 2px !important;
+            box-shadow: 0 4px 6px -1px rgba(234, 88, 12, 0.3) !important;
+            font-weight: bold !important;
+        }
+        .opens-course {
+            border-color: #10b981 !important;
+            background-color: #ecfdf5 !important;
+            color: #065f46 !important;
+            border-width: 2px !important;
+            box-shadow: 0 4px 6px -1px rgba(16, 185, 129, 0.3) !important;
+            font-weight: bold !important;
+        }
+
+        /* עיצוב ייחודי לקורסי חובה (תשתית) */
+        .mandatory-course {
+            background-color: #334155; 
+            color: white;
+            border-color: #1e293b;
+        }
+        .mandatory-course:hover {
+            background-color: #475569;
+        }
+        .mandatory-course.prereq-course {
+            background-color: #ea580c !important;
+            color: white !important;
+        }
+        .mandatory-course.opens-course {
+            background-color: #10b981 !important;
+            color: white !important;
+        }
+        .mandatory-course.active-course {
+            background-color: #3b82f6 !important;
+            color: white !important;
+        }
+
+        div.vis-tooltip, .custom-list-tooltip {
+            background-color: rgba(255, 255, 255, 0.98) !important;
+            border: 1px solid #cbd5e1 !important;
+            border-radius: 0.5rem !important;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05) !important;
+            font-family: system-ui, -apple-system, sans-serif !important;
+            padding: 10px 14px !important;
+            color: #1e293b !important;
+            direction: rtl !important;
+            font-size: 13px !important;
+            line-height: 1.5 !important;
+            z-index: 100 !important;
+        }
+        
+        .toggle-checkbox {
+            right: 0;
+            transition: all 0.3s;
+        }
+        .toggle-checkbox:checked {
+            right: 1.25rem;
+            border-color: #3b82f6;
+        }
+        .toggle-checkbox:checked + .toggle-label {
+            background-color: #3b82f6;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 flex flex-col min-h-screen p-4 md:p-6">
+    <header class="mb-4">
+        <h1 class="text-2xl font-bold text-slate-800 mb-2">CourseMap 🧭 - מפת מסלולי הנדסת חשמל - גרסה תשפ"ו</h1>
+        <p class="text-slate-600 text-sm md:text-base max-w-5xl leading-relaxed">
+            <strong class="text-blue-600">ברוכים הבאים למערכת תכנון התואר!</strong> לחצו על <strong>מסלולים</strong> בגרף או ברשימה לבחירה מרובה. לחצו על <strong>קורס</strong> כדי לראות את דרישות הקדם שלו, או גלו את <strong>אפקט הדומינו</strong> ע"י לחיצה על קורסי החובה (תשתית) למטה.
+        </p>
+    </header>
+
+    <div class="shadow-lg rounded-xl bg-white border border-slate-200 mb-4 flex-grow">
+        <!-- אזור המפה -->
+        <div class="relative">
+            <div id="network-container"></div>
+            
+            <div class="absolute bottom-4 right-4 bg-white/95 p-3 rounded-lg shadow-md border border-slate-200 text-xs md:text-sm pointer-events-none z-10">
+                <h3 class="font-bold text-slate-700 mb-2">מקרא מפה:</h3>
+                <div class="grid grid-cols-2 gap-x-4 gap-y-2">
+                    <div class="flex items-center gap-2">
+                        <div class="w-4 h-4 rounded bg-slate-800"></div><span>מסלול</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <div class="w-4 h-4 rounded-full border border-slate-300 bg-slate-100"></div><span>קורס בחירה</span>
+                    </div>
+                    <div class="flex items-center gap-2 col-span-2">
+                        <div class="w-4 h-4 rounded-md bg-slate-600 text-white flex items-center justify-center text-[8px]">ח</div>
+                        <span class="text-[11px] font-bold">קורס חובה (תשתית) - מופיע בלחיצה</span>
+                    </div>
+                    <div class="col-span-2 w-full h-px bg-slate-200 my-1"></div>
+                    <div class="flex items-center gap-2 col-span-2">
+                        <div class="w-5 h-0.5 bg-orange-500 relative"><div class="absolute -left-1 -top-1 w-0 h-0 border-t-4 border-b-4 border-r-4 border-t-transparent border-b-transparent border-r-orange-500"></div></div>
+                        <span class="text-[11px] text-orange-700 font-bold">דורש את הקורס (חוסם)</span>
+                    </div>
+                    <div class="flex items-center gap-2 col-span-2">
+                        <div class="w-5 h-0.5 bg-emerald-500 relative"><div class="absolute -left-1 -top-1 w-0 h-0 border-t-4 border-b-4 border-r-4 border-t-transparent border-b-transparent border-r-emerald-500"></div></div>
+                        <span class="text-[11px] text-emerald-700 font-bold">פותח את הקורס (המשך)</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- אזור הפאנל החכם -->
+        <div class="p-4 md:p-6 bg-slate-50 rounded-b-xl relative">
+            <div class="mb-6">
+                <h2 class="text-sm font-bold text-slate-500 uppercase tracking-wider mb-3">מסלולי התמחות (14)</h2>
+                <div id="tracks-list" class="flex flex-wrap gap-2"></div>
+            </div>
+            
+            <div class="border-t border-slate-200 pt-6">
+                <div class="flex flex-col md:flex-row md:items-start justify-between mb-4 gap-4">
+                    <div>
+                        <h2 class="text-sm font-bold text-slate-500 uppercase tracking-wider">פאנל תכנון: רשימת קורסים (לפי סמסטר)</h2>
+                        <p class="text-xs text-slate-400 mt-1">* קורסי החובה מהווים את התשתית ויופיעו תמיד.</p>
+                    </div>
+                    
+                    <div class="flex items-center mt-2 md:mt-0">
+                        <div class="relative inline-block w-10 mr-2 align-middle select-none">
+                            <input type="checkbox" name="toggle" id="myScheduleToggle" class="toggle-checkbox absolute block w-5 h-5 rounded-full bg-white border-4 border-slate-300 appearance-none cursor-pointer z-10"/>
+                            <label for="myScheduleToggle" class="toggle-label block overflow-hidden h-5 rounded-full bg-slate-300 cursor-pointer transition-colors duration-200"></label>
+                        </div>
+                        <label for="myScheduleToggle" class="text-sm font-bold text-slate-700 cursor-pointer">הצג את המערכת שלי (מסנן בחירה בלבד)</label>
+                    </div>
+                </div>
+                
+                <div id="courses-list-container" class="flex flex-col gap-6 mt-4"></div>
+                
+                <div class="mt-8 pt-4 border-t border-slate-200 text-xs md:text-sm text-slate-600">
+                    <h4 class="font-bold text-slate-700 mb-2">מקרא רשימת קורסים:</h4>
+                    <div class="flex flex-wrap items-center gap-4">
+                        <div class="flex items-center gap-2">
+                            <div class="px-3 py-1 rounded-full bg-slate-700 text-white text-xs">קורס חובה</div>
+                            <span>קורס המהווה תשתית לתואר</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span>🔑</span>
+                            <span>חוסם / מהווה דרישת קדם לקורס אחר</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- קרדיט וזכויות יוצרים בסוף הדף -->
+    <footer class="mt-2 mb-4 text-center text-xs text-slate-400">
+        אופיין ופותח ע"י <span class="font-medium text-slate-500">Ohad Heifetz</span> &copy; 2026
+    </footer>
+
+    <!-- חלונית ריחוף -->
+    <div id="list-tooltip" class="custom-list-tooltip absolute hidden pointer-events-none transition-opacity duration-150"></div>
+
+    <script>
+        // System Architecture, UX & Core Logic by Ohad Heifetz
+        console.info("%c מפת מסלולי הנדסת חשמל | פותח ע\"י Ohad Heifetz ", "background: #1e293b; color: #ffffff; padding: 6px 10px; border-radius: 4px; font-weight: bold; font-family: sans-serif;");
+
+        const tracksData = {
+            'T_COMM': { label: 'תקשורת', color: '#ec4899' },
+            'T_SIG': { label: 'עיבוד אותות', color: '#3b82f6' },
+            'T_COMP': { label: 'מערכות מחשב', color: '#10b981' },
+            'T_CTRL': { label: 'בקרה ומערכות אוטונומיות', color: '#f97316' },
+            'T_NRG': { label: 'אנרגיה ומקורות מתחדשים', color: '#14b8a6' },
+            'T_OPT': { label: 'אופטיקה ופוטוניקה', color: '#8b5cf6' },
+            'T_DEV': { label: 'התקנים וננו אלקטרוניקה', color: '#eab308' },
+            'T_RAD': { label: 'אלקטרומגנטיות וקרינה', color: '#6366f1' },
+            'T_BIO': { label: 'ביו-אלקטרוניקה', color: '#84cc16' },
+            'T_MAT': { label: 'חומרים אלקטרוניים', color: '#d97706' },
+            'T_QNT': { label: 'תקשורת ואינפורמציה קוונטית', color: '#06b6d4' },
+            'T_MULTI': { label: 'רב תחומי', color: '#64748b' },
+            'T_VLSI': { label: 'מעגלים משולבים (VLSI)', color: '#f43f5e' },
+            'T_ML': { label: 'למידת מכונה ובינה מלאכותית', color: '#ef4444' }
+        };
+
+        const mandatoryCoursesData = {
+            "M_MATH1": { label: "כלים מתמטיים לפיזיקה", semester: "1", credits: "2", prereqsList: [] },
+            "M_MECH": { label: "מכניקה קלאסית להנדסת חשמל", semester: "1", credits: "4", prereqsList: ["M_MATH1"] },
+            "M_LINALG": { label: "אלגברה לינארית", semester: "1", credits: "5", prereqsList: [] },
+            "M_CALC1": { label: "חשבון דיפרנציאלי ואינטגרלי ב1'", semester: "1", credits: "4", prereqsList: [] },
+            "M_PYTHON": { label: "תכנות פייתון", semester: "1", credits: "2", prereqsList: [] },
+            
+            "M_ODE": { label: "משוואות דיפרנציאליות רגילות", semester: "2", credits: "3", prereqsList: ["M_CALC1", "M_LINALG"] },
+            "M_CALC2": { label: "חשבון דיפרנציאלי ואינטגרלי ב2'", semester: "2", credits: "4", prereqsList: ["M_CALC1", "M_LINALG"] },
+            "M_PHYS2": { label: "פיזיקה (2)", semester: "2", credits: "4", prereqsList: ["M_MECH", "M_CALC2"] },
+            "M_LOGIC": { label: "מערכות לוגיות ספרתיות", semester: "2", credits: "3", prereqsList: ["M_LINALG"] },
+            
+            "M_PHYSLAB": { label: "מעבדה בפיזיקה", semester: "3", credits: "2", prereqsList: ["M_PHYS2"] },
+            "M_PROB": { label: "מבוא להסתברות וסטטיסטיקה", semester: "3", credits: "3", prereqsList: ["M_CALC2"] },
+            "M_HARMONIC": { label: "אנליזה הרמונית", semester: "3", credits: "2", prereqsList: ["M_CALC2", "M_ODE", "M_COMPLEX"] },
+            "M_COMPLEX": { label: "פונקציות מרוכבות", semester: "3", credits: "2", prereqsList: ["M_LINALG", "M_CALC2"] },
+            "M_QUANTUM": { label: "פיזיקה קוונטית ומצב מוצק", semester: "3", credits: "3", prereqsList: ["M_PHYSLAB", "M_PHYS2", "M_PROB"] },
+            "M_CIRCUITS": { label: "מעגלים ומערכות לינאריות", semester: "3", credits: "4", prereqsList: ["M_ODE", "M_PHYS2"] },
+            
+            "M_PDE": { label: "משוואות דיפרנציאליות חלקיות", semester: "4", credits: "2", prereqsList: ["M_ODE", "M_COMPLEX", "M_HARMONIC"] },
+            "M_DEVICES": { label: "התקנים אלקטרוניים", semester: "4", credits: "3", prereqsList: ["M_QUANTUM"] },
+            "M_DS": { label: "מבני נתונים ואלגוריתמים", semester: "4", credits: "3", prereqsList: ["M_PYTHON", "M_LOGIC"] },
+            "M_EMF": { label: "שדות אלקטרומגנטיים", semester: "4", credits: "3", prereqsList: ["M_HARMONIC", "M_PHYS2", "M_PDE"] },
+            "M_NOISE": { label: "אותות אקראיים ורעש", semester: "4", credits: "3", prereqsList: ["M_PROB"] },
+            "M_SIGNALS": { label: "אותות ומערכות", semester: "4", credits: "3", prereqsList: ["M_CIRCUITS"] },
+            
+            "M_ANALOG": { label: "מעגלים אלקטרוניים אנלוגיים", semester: "5", credits: "4", prereqsList: ["M_DEVICES", "M_CIRCUITS"] },
+            "M_WAVES": { label: "תמסורת גלים ומערכות מפולגות", semester: "5", credits: "3", prereqsList: ["M_EMF", "M_CIRCUITS"] },
+            "M_CONTROL": { label: "מבוא לתורת הבקרה", semester: "5", credits: "2", prereqsList: ["M_CIRCUITS"] },
+            
+            "M_DIGITAL_CIRC": { label: "מעגלים אלקטרוניים ספרתיים", semester: "6", credits: "3", prereqsList: ["M_LOGIC", "M_ANALOG"] },
+            "M_LAB_A": { label: "אלקטרוניקה - מעבדה (1)", semester: "6", credits: "2", prereqsList: ["M_ANALOG", "M_DEVICES", "M_WAVES", "M_DIGITAL_CIRC"] },
+            
+            "M_LAB_B": { label: "אלקטרוניקה - מעבדה (2)", semester: "7", credits: "2", prereqsList: ["M_ANALOG", "M_LAB_A"] },
+            "M_PROJ_A": { label: "פרויקט גמר שלב א'", semester: "7", credits: "3", prereqsList: [] },
+            
+            "M_PROJ_B": { label: "פרויקט גמר שלב ב'", semester: "8", credits: "3", prereqsList: ["M_PROJ_A"] }
+        };
+
+        const courseMetaData = {
+            "תורת האינפורמציה (1)": { semester: "7", credits: "3", prereqsList: ["M_NOISE"] },
+            "עקרונות קידוד וגלוי בתקשורת ספרתית": { semester: "8", credits: "3", prereqsList: ["C_COMM_DIG"] },
+            "מבוא ללמידת מכונה סטטיסטית": { semester: "7 או 8", credits: "4", prereqsList: ["M_NOISE"] },
+            "מערכות תקשורת": { semester: "7", credits: "4", prereqsList: ["M_NOISE"] },
+            "תקשורת ספרתית": { id: "C_COMM_DIG", semester: "7", credits: "4", prereqsList: ["M_NOISE"] },
+            "העברה ספרתית של אותות": { semester: "8", credits: "4", prereqsList: ["C_COMM_DIG"] },
+            "מעגלי תקשורת": { semester: "8", credits: "4", prereqsList: ["M_ANALOG", "מערכות תקשורת"] },
+            "מבוא לתקשורת מחשבים": { semester: "8", credits: "4", prereqsList: ["מבנה המחשב", "תכנות 2 - שפת C"] },
+            "מבוא לתקשורת אופטית": { semester: "8", credits: "4", prereqsList: ["M_WAVES", "M_NOISE"] },
+            "תורת השיערוך": { semester: "7", credits: "3", prereqsList: ["M_NOISE"] },
+            "למידה עמוקה": { semester: "8", credits: "2", prereqsList: [] },
+            "מבוא לעיבוד ספרתי של אותות": { id: "C_DSP", semester: "6", credits: "4", prereqsList: ["M_SIGNALS"] },
+            "מבוא לעיבוד אותות סטטיסטי": { semester: "7", credits: "4", prereqsList: ["M_NOISE", "C_DSP"] },
+            "עיבוד תמונות": { id: "C_IMG", semester: "7", credits: "3.5", prereqsList: ["M_NOISE", "C_DSP"] },
+            "עיבוד וניתוח וידיאו": { semester: "8", credits: "4", prereqsList: ["C_IMG"] },
+            "מערכות הדמייה ועיבוד אופטי של נתונים": { semester: "7", credits: "4", prereqsList: ["אופטיקה קלאסית"] },
+            "מבוא לאבטחת מידע": { semester: "7", credits: "4", prereqsList: ["מבנה המחשב", "מבוא למערכות הפעלה"] },
+            "תכנון וניתוח אלגוריתמים": { semester: "7", credits: "3", prereqsList: ["M_DS"] },
+            "מבנה המחשב": { semester: "6", credits: "3.5", prereqsList: ["M_DS", "M_LOGIC"] },
+            "מבוא למערכות הפעלה": { semester: "7", credits: "4", prereqsList: ["M_DS", "מבנה המחשב", "תכנות 2 - שפת C"] },
+            "ארכיטקטורה של מחשבים": { semester: "7", credits: "4", prereqsList: ["מבנה המחשב"] },
+            "מבוא לתכנון מעגלי VLSI": { semester: "7", credits: "4", prereqsList: ["M_LOGIC", "M_DEVICES", "M_DIGITAL_CIRC"] },
+            "תכנות 2 - שפת C": { semester: "7 או 8", credits: "3", prereqsList: ["M_PYTHON"] },
+            "מבוא לבקרה ספרתית": { semester: "7", credits: "4", prereqsList: ["M_CONTROL"] },
+            "מבוא לבקרה לינארית מודרנית": { semester: "7", credits: "4", prereqsList: ["M_CONTROL", "M_NOISE"] },
+            "מערכות משוב שימושיות": { semester: "8", credits: "4", prereqsList: ["M_CONTROL"] },
+            "מבוא לרובוטיקה": { semester: "7", credits: "2.5", prereqsList: ["M_CONTROL"] },
+            "המרת אנרגיה": { id: "C_ENERGY", semester: "7", credits: "4", prereqsList: ["M_CIRCUITS"] },
+            "מעבדה בהמרת אנרגיה": { semester: "7 או 8", credits: "1.5", prereqsList: ["C_ENERGY"] },
+            "הינע חשמלי של מנועים": { semester: "7", credits: "4", prereqsList: ["C_ENERGY", "M_CIRCUITS"] },
+            "ממירים ממותגים בתדר גבוה": { semester: "8", credits: "4", prereqsList: ["C_ENERGY"] },
+            "תפעול מערכות הספק בתנאים א-נורמליים": { semester: "8", credits: "4", prereqsList: ["בעיות טכנו-כלכליות של מערכות הספק"] },
+            "בעיות טכנו-כלכליות של מערכות הספק": { semester: "7", credits: "4", prereqsList: ["C_ENERGY"] },
+            "אלקטרוניקת הספק": { semester: "7", credits: "4", prereqsList: ["C_ENERGY"] },
+            "מבוא ללייזרים": { semester: "7", credits: "4", prereqsList: ["M_WAVES", "M_QUANTUM"] },
+            "אופטיקה קלאסית": { semester: "6", credits: "4", prereqsList: ["M_WAVES"] },
+            "התפשטות ופיזור גלים": { semester: "7", credits: "4", prereqsList: ["M_WAVES"] },
+            "פיזיקה מתקדמת של מוליכים למחצה": { id: "C_ADV_PHYS", semester: "8", credits: "3", prereqsList: ["M_DEVICES"] },
+            "טכנולוגיות מיקרו וננו אלקטרוניקה": { semester: "7", credits: "4", prereqsList: ["M_DEVICES"] },
+            "התקנים אלקטרוניים מתקדמים": { semester: "6", credits: "4", prereqsList: ["M_DEVICES"] },
+            "התקני מיקרוגל 1": { semester: "8", credits: "3", prereqsList: ["M_WAVES", "M_DEVICES"] },
+            "הנדסת מיקרוגלים": { semester: "6", credits: "4", prereqsList: ["M_WAVES"] },
+            "אנטנות וקרינה": { semester: "7", credits: "4", prereqsList: ["M_WAVES"] },
+            "ביולוגיה מולקולרית והנדסה גנטית": { id: "C_BIO", semester: "6", credits: "4", prereqsList: [] },
+            "עיבוד תמונות רפואיות (2)": { semester: "8", credits: "4", prereqsList: ["C_IMG"] },
+            "מבוא לביופיזיקה של התא": { semester: "8", credits: "4", prereqsList: ["C_BIO"] },
+            "אותות חשמליים והולכה חשמלית בתאים": { semester: "7", credits: "4", prereqsList: ["C_BIO"] },
+            "מערכות פיסיולוגיות בגוף האדם": { semester: "6", credits: "4", prereqsList: [] },
+            "כימיה בסיסית להנדסה": { id: "C_CHEM", semester: "7", credits: "3", prereqsList: [] },
+            "מבוא למדע והנדסה של חומרים": { id: "C_MAT", semester: "8", credits: "4", prereqsList: ["C_CHEM"] },
+            "פיסיקה של חומרים": { id: "C_PHYS_MAT", semester: "7", credits: "4", prereqsList: ["C_ADV_PHYS"] },
+            "מבוא למדע חישובי בחומרים": { semester: "8", credits: "4.5", prereqsList: ["C_MAT"] },
+            "חומרים מגנטיים": { semester: "7", credits: "3", prereqsList: ["C_PHYS_MAT"] },
+            "מעגלים אנאלוגיים משולבים": { semester: "7", credits: "4", prereqsList: ["M_ANALOG"] }
+        };
+
+        const courseMappings = {
+            "תורת האינפורמציה (1)": ["T_COMM"], "עקרונות קידוד וגלוי בתקשורת ספרתית": ["T_COMM"], "מבוא ללמידת מכונה סטטיסטית": ["T_COMM", "T_SIG", "T_COMP", "T_CTRL", "T_ML"],
+            "מערכות תקשורת": ["T_COMM", "T_QNT"], "תקשורת ספרתית": ["T_COMM", "T_QNT"], "העברה ספרתית של אותות": ["T_COMM", "T_SIG"],
+            "מעגלי תקשורת": ["T_COMM", "T_VLSI"], "מבוא לתקשורת מחשבים": ["T_COMM", "T_COMP"], "מבוא לתקשורת אופטית": ["T_COMM", "T_OPT"],
+            "נושאים בקריפטוגרפיה": ["T_COMM", "T_COMP"], "תורת השיערוך": ["T_SIG", "T_ML"], "למידה עמוקה": ["T_SIG", "T_COMP", "T_ML"],
+            "מבוא לעיבוד ספרתי של אותות": ["T_SIG"], "מבוא לעיבוד אותות סטטיסטי": ["T_SIG"], "עיבוד תמונות": ["T_SIG", "T_COMP", "T_BIO", "T_ML"],
+            "עיבוד וניתוח וידיאו": ["T_SIG", "T_ML"], "מערכות הדמייה ועיבוד אופטי של נתונים": ["T_SIG", "T_OPT"], "מבוא הנדסי לדימות ע\"י תהודה מגנטית": ["T_SIG"],
+            "עיבוד אותות מוזיקליים": ["T_SIG"], "מבוא לאבטחת מידע": ["T_COMP"], "תכנון וניתוח אלגוריתמים": ["T_COMP"], "מבנה המחשב": ["T_COMP", "T_VLSI"],
+            "מבוא למערכות הפעלה": ["T_COMP"], "ארכיטקטורה של מחשבים": ["T_COMP"], "אלגוריתמים בגרפים דינאמיים": ["T_COMP"],
+            "מבוא לתכנון מעגלי VLSI": ["T_COMP", "T_VLSI"], "תכנות 2 - שפת C": ["T_COMP"], "מעבדה מתקדמת במחשוב קוונטי": ["T_COMP", "T_QNT"],
+            "מבוא לבקרה ספרתית": ["T_CTRL"], "מבוא לבקרה לינארית מודרנית": ["T_CTRL", "T_ML"], "מערכות משוב שימושיות": ["T_CTRL", "T_NRG"],
+            "מבוא לרובוטיקה": ["T_CTRL", "T_ML"], "המרת אנרגיה": ["T_NRG"], "מעבדה בהמרת אנרגיה": ["T_NRG"], "הינע חשמלי של מנועים": ["T_NRG"],
+            "ממירים ממותגים בתדר גבוה": ["T_NRG"], "תפעול מערכות הספק בתנאים א-נורמליים": ["T_NRG"], "בעיות טכנו-כלכליות של מערכות הספק": ["T_NRG"],
+            "אלקטרוניקת הספק": ["T_NRG"], "המרה פוטו-וולטאית של אנרגיית השמש": ["T_NRG", "T_DEV"], "עקרונות רשתות אנרגיה חכמות בשילוב מערכות אנרגיות מתחדשות": ["T_NRG"],
+            "מבוא ללייזרים": ["T_OPT", "T_DEV", "T_BIO"], "אופטיקה קלאסית": ["T_OPT"], "נושאים נבחרים באופטיקה מתקדמת": ["T_OPT"],
+            "מבוא להתקנים אופטו-אלקטרוניים": ["T_OPT", "T_DEV"], "התפשטות ופיזור גלים": ["T_OPT", "T_RAD"], "התקנים פוטוניים - עקרונות ויישומים": ["T_OPT"],
+            "מבוא לאינטראקציית אור-חומר": ["T_OPT"], "פיזיקה מתקדמת של מוליכים למחצה": ["T_DEV", "T_MAT"], "התקנים ביפולאריים במעגלים להספקים נמוכים וגבוהים": ["T_DEV"],
+            "טכנולוגיות מיקרו וננו אלקטרוניקה": ["T_DEV", "T_MAT"], "מערכות ממוזערות לבישות": ["T_DEV"], "התקנים אלקטרוניים מתקדמים": ["T_DEV"],
+            "מעבדה לרכיבי חומרה מיתכנתים-Fpga": ["T_DEV", "T_VLSI"], "התקני מיקרוגל 1": ["T_DEV", "T_RAD"], "הנדסת מיקרוגלים": ["T_RAD"],
+            "אנטנות וקרינה": ["T_RAD"], "ביולוגיה מולקולרית והנדסה גנטית": ["T_BIO"], "עיבוד תמונות רפואיות (2)": ["T_BIO"],
+            "מבוא לביופיזיקה של התא": ["T_BIO"], "ביואלקטרוניקה וממשקי אדם מכונה": ["T_BIO"], "אותות חשמליים והולכה חשמלית בתאים": ["T_BIO"],
+            "מערכות פיסיולוגיות בגוף האדם": ["T_BIO"], "כימיה בסיסית להנדסה": ["T_MAT"], "מבוא למדע והנדסה של חומרים": ["T_MAT"],
+            "פיסיקה של חומרים": ["T_MAT"], "מבוא למדע חישובי בחומרים": ["T_MAT"], "חומרים מגנטיים": ["T_MAT"],
+            "מבוא לאינפורמציה ואלגוריתמים קוונטיים": ["T_QNT"], "חומרה קוונטית": ["T_QNT"], "אלקטרוניקה קוונטית": ["T_QNT"],
+            "מבוא לטכנולוגיות קוונטיות": ["T_QNT", "T_MULTI"], "הנדסת מערכות חלל": ["T_MULTI"], "ננו לווינים- בין חינוך למדעים למהפכת החלל": ["T_MULTI"],
+            "פרויקט מיוחד": ["T_MULTI"], "תכן, אימות וסינתזה לוגית למעגלי VLSI": ["T_VLSI"], "מעגלים אנאלוגיים משולבים": ["T_VLSI"],
+            "תכנון מתקדם של מעגלי VLSI": ["T_VLSI"], "אופטימיזציה": ["T_ML"], "תורת הלמידה החישובית": ["T_ML"], "מבוא ללמידה באמצעות חיזוקים": ["T_ML"]
+        };
+
+        const coreCoursesMapping = {
+            'T_COMM': ['מערכות תקשורת', 'תורת האינפורמציה (1)'], 'T_SIG': ['מבוא לעיבוד ספרתי של אותות', 'מבוא לעיבוד אותות סטטיסטי'], 'T_COMP': ['מבנה המחשב', 'ארכיטקטורה של מחשבים', 'מבוא למערכות הפעלה'],
+            'T_CTRL': ['מבוא לבקרה לינארית מודרנית', 'מבוא לבקרה ספרתית'], 'T_NRG': ['המרת אנרגיה', 'אלקטרוניקת הספק'], 'T_OPT': ['אופטיקה קלאסית', 'מבוא ללייזרים'],
+            'T_DEV': ['פיזיקה מתקדמת של מוליכים למחצה', 'טכנולוגיות מיקרו וננו אלקטרוניקה'], 'T_RAD': ['הנדסת מיקרוגלים', 'אנטנות וקרינה'], 'T_BIO': ['מערכות פיסיולוגיות בגוף האדם', 'מבוא לביופיזיקה של התא'],
+            'T_MAT': ['מבוא למדע והנדסה של חומרים', 'כימיה בסיסית להנדסה'], 'T_QNT': ['מבוא לטכנולוגיות קוונטיות', 'מבוא לאינפורמציה ואלגוריתמים קוונטיים'], 'T_MULTI': [], 
+            'T_VLSI': ['מבוא לתכנון מעגלי VLSI', 'מבנה המחשב'], 'T_ML': ['מבוא ללמידת מכונה סטטיסטית', 'אופטימיזציה']
+        };
+
+        const rawNodes = [];
+        const rawEdges = [];
+        const prereqMap = {}; 
+        const opensMap = {};  
+        const courseNameToId = {};
+        const globalNodesDict = {}; 
+
+        function darkenColor(hex, percent) {
+            let num = parseInt(hex.replace("#",""), 16),
+                amt = Math.round(2.55 * percent),
+                R = (num >> 16) - amt, G = (num >> 8 & 0x00FF) - amt, B = (num & 0x0000FF) - amt;
+            return "#" + (0x1000000 + (R<255?R<1?0:R:255)*0x10000 + (G<255?G<1?0:G:255)*0x100 + (B<255?B<1?0:B:255)).toString(16).slice(1);
+        }
+
+        // יצירת המסלולים
+        for (const [trackId, data] of Object.entries(tracksData)) {
+            const defaultBorder = darkenColor(data.color, 40);
+            rawNodes.push({
+                id: trackId, label: data.label, group: 'track',
+                color: { background: data.color, border: defaultBorder, highlight: { background: data.color, border: defaultBorder } },
+                font: { color: '#ffffff' }, borderWidth: 3
+            });
+        }
+
+        // --- בניית כל הקורסים במילון גלובלי ---
+        let courseIndex = 0;
+        
+        for (const [mId, mData] of Object.entries(mandatoryCoursesData)) {
+            courseNameToId[mData.label] = mId;
+            prereqMap[mId] = mData.prereqsList; 
+            opensMap[mId] = [];
+            globalNodesDict[mId] = { id: mId, label: mData.label, isMandatory: true, data: mData };
+        }
+        
+        for (const courseName in courseMappings) {
+            const meta = courseMetaData[courseName];
+            const cId = (meta && meta.id) ? meta.id : 'C_' + courseIndex++;
+            courseNameToId[courseName] = cId;
+            prereqMap[cId] = meta ? meta.prereqsList : [];
+            opensMap[cId] = [];
+            globalNodesDict[cId] = { id: cId, label: courseName, isMandatory: false, data: meta || {}, tracks: courseMappings[courseName] };
+        }
+
+        for (const [cId, courseInfo] of Object.entries(globalNodesDict)) {
+            let newPrereqs = [];
+            if (courseInfo.data.prereqsList) {
+                courseInfo.data.prereqsList.forEach(pNameOrId => {
+                    let pId = courseNameToId[pNameOrId] || pNameOrId;
+                    if (globalNodesDict[pId]) {
+                        newPrereqs.push(pId);
+                        opensMap[pId].push(cId);
+                    }
+                });
+            }
+            prereqMap[cId] = newPrereqs;
+        }
+
+        // Algorithm for recursive dependency tracking (Domino effect) - Designed by Ohad Heifetz
+        function getRecursiveDependencies(startId, mapDict) {
+            let result = new Set();
+            let queue = [startId];
+            while (queue.length > 0) {
+                let curr = queue.shift();
+                (mapDict[curr] || []).forEach(nextId => {
+                    if (!result.has(nextId)) {
+                        result.add(nextId);
+                        queue.push(nextId);
+                    }
+                });
+            }
+            return result;
+        }
+
+        for (const [cId, courseInfo] of Object.entries(globalNodesDict)) {
+            const isMandatory = courseInfo.isMandatory;
+            const meta = courseInfo.data;
+            const courseName = courseInfo.label;
+            
+            let opensNames = opensMap[cId].map(id => globalNodesDict[id].label).join(', ');
+            let tooltipHtml = `<strong style="font-size: 14px;">${courseName}</strong>`;
+            
+            if (isMandatory) tooltipHtml += `<br><span class="px-2 py-0.5 mt-1 mb-1 rounded bg-slate-700 text-white text-[10px] inline-block">קורס חובה (תשתית)</span>`;
+            
+            if (meta && meta.semester) {
+                tooltipHtml += `<br><span style="color: #475569;">סמסטר מומלץ:</span> <b style="color: #0f172a;">${meta.semester}</b><br>
+                                <span style="color: #475569;">נק"ז / ש"ס:</span> <b style="color: #0f172a;">${meta.credits}</b>`;
+                if (prereqMap[cId].length > 0) {
+                    let pNames = prereqMap[cId].map(id => globalNodesDict[id].label).join(', ');
+                    tooltipHtml += `<br><span style="color: #475569;">דרישות קדם:</span> <b style="color: #0f172a;">${pNames}</b>`;
+                }
+            } else {
+                tooltipHtml += `<br><span style="color: #64748b; font-size: 12px;">אין נתונים מהידיעון הישן</span>`;
+            }
+            if (opensNames) {
+                tooltipHtml += `<br><div class="mt-1 pt-1 border-t border-slate-200"><span style="color: #059669; font-weight: bold;">פותח את הקורסים:</span><br><span style="font-size: 11px; color: #065f46;">${opensNames}</span></div>`;
+            }
+
+            const tooltipElement = document.createElement('div');
+            tooltipElement.innerHTML = tooltipHtml;
+
+            let isGloballyCore = false;
+            if (!isMandatory) {
+                for (const tId in coreCoursesMapping) {
+                    if (coreCoursesMapping[tId].includes(courseName)) { isGloballyCore = true; break; }
+                }
+            }
+
+            courseInfo.tooltipHTML = tooltipHtml;
+            courseInfo.hasOpens = opensMap[cId].length > 0;
+            courseInfo.isCoreGlobally = isGloballyCore;
+
+            if (!isMandatory) {
+                rawNodes.push({
+                    id: cId, label: courseName, title: tooltipElement, group: 'course',
+                    color: { background: '#f1f5f9', border: '#cbd5e1', highlight: { background: '#e2e8f0', border: '#0f172a' } },
+                    font: { color: '#334155' }, borderWidth: 1
+                });
+
+                courseInfo.tracks.forEach(trackId => {
+                    const isCoreEdge = coreCoursesMapping[trackId] && coreCoursesMapping[trackId].includes(courseName);
+                    rawEdges.push({
+                        from: trackId, to: cId, id: `${trackId}_${cId}`,
+                        color: { color: '#e2e8f0' }, dashes: !isCoreEdge, isCore: isCoreEdge, isStatic: true
+                    });
+                });
+            }
+        }
+
+        const nodes = new vis.DataSet(rawNodes);
+        const edges = new vis.DataSet(rawEdges);
+        const container = document.getElementById('network-container');
+        
+        const options = {
+            nodes: { shadow: { enabled: true, color: 'rgba(0,0,0,0.1)', size: 4, x: 1, y: 1 } },
+            edges: { width: 1.5, smooth: { type: 'continuous' } },
+            groups: {
+                track: { shape: 'box', font: { size: 18, bold: true, face: 'system-ui' }, shapeProperties: { borderRadius: 8 }, margin: { top: 10, bottom: 10, left: 15, right: 15 }, mass: 3 },
+                course: { shape: 'box', font: { size: 12, face: 'system-ui' }, shapeProperties: { borderRadius: 20 }, margin: { top: 6, bottom: 6, left: 10, right: 10 }, mass: 1 },
+                mandatory: { shape: 'box', font: { size: 11, face: 'system-ui', color: 'white' }, shapeProperties: { borderRadius: 6 }, margin: { top: 6, bottom: 6, left: 10, right: 10 }, mass: 2 }
+            },
+            physics: { 
+                barnesHut: { 
+                    gravitationalConstant: -3000, 
+                    centralGravity: 0.3,          
+                    springLength: 200, 
+                    springConstant: 0.1,        
+                    damping: 0.85         
+                }, 
+                minVelocity: 1.5,         
+                maxVelocity: 20,          
+                stabilization: { iterations: 300 } 
+            },
+            interaction: { hover: true, selectConnectedEdges: false, zoomView: true, dragView: true }
+        };
+
+        const network = new vis.Network(container, { nodes, edges }, options);
+
+        let selectedNodesIds = new Set();
+        let lastClickedCourseId = null;
+
+        function handleNodeSelection(nodeId) {
+            const isCourse = nodeId.startsWith('C_') || nodeId.startsWith('M_');
+            
+            if (selectedNodesIds.has(nodeId)) {
+                selectedNodesIds.delete(nodeId);
+                if (lastClickedCourseId === nodeId) lastClickedCourseId = null;
+            } else {
+                selectedNodesIds.add(nodeId);
+                if (isCourse) lastClickedCourseId = nodeId;
+            }
+
+            if (selectedNodesIds.size === 0) {
+                resetHighlight();
+                return;
+            }
+
+            const selectedCourses = Array.from(selectedNodesIds).filter(id => id.startsWith('C_') || id.startsWith('M_'));
+            const selectedMandatory = selectedCourses.filter(id => id.startsWith('M_'));
+            const hideUnrelated = selectedMandatory.length > 0; 
+
+            let allConnectedNodes = new Set();
+            selectedNodesIds.forEach(id => {
+                if (id.startsWith('T_') || id.startsWith('C_')) {
+                    const connected = network.getConnectedNodes(id);
+                    connected.forEach(cId => allConnectedNodes.add(cId));
+                }
+            });
+            
+            let mRelatedNodes = new Set();
+            selectedCourses.forEach(cId => {
+                mRelatedNodes.add(cId);
+                (prereqMap[cId] || []).forEach(pId => mRelatedNodes.add(pId));
+                (opensMap[cId] || []).forEach(oId => mRelatedNodes.add(oId));
+            });
+
+            let visibleTracks = new Set();
+            if (hideUnrelated) {
+                mRelatedNodes.forEach(cId => {
+                    if (globalNodesDict[cId] && globalNodesDict[cId].tracks) {
+                        globalNodesDict[cId].tracks.forEach(tId => visibleTracks.add(tId));
+                    }
+                });
+            }
+            
+            const nodesToUpdate = rawNodes.map(node => {
+                let isHidden = false;
+                
+                if (hideUnrelated) {
+                    if (!mRelatedNodes.has(node.id) && !selectedNodesIds.has(node.id) && !visibleTracks.has(node.id) && !allConnectedNodes.has(node.id)) {
+                        isHidden = true;
+                    }
+                }
+
+                let colorObj, borderWidth, fontObj;
+                
+                if (selectedNodesIds.has(node.id)) {
+                    colorObj = node.color;
+                    fontObj = node.font;
+                    borderWidth = node.group === 'track' ? 3 : 2;
+                } else if (allConnectedNodes.has(node.id) || mRelatedNodes.has(node.id)) {
+                    if (node.group === 'course') {
+                        colorObj = { background: '#ffffff', border: '#0f172a', highlight: { background: '#f8fafc', border: '#0f172a' } };
+                        fontObj = { color: '#0f172a' };
+                        borderWidth = 2;
+                    } else {
+                        colorObj = node.color;
+                        fontObj = node.font;
+                        borderWidth = 3;
+                    }
+                } else if (visibleTracks.has(node.id)) {
+                    colorObj = { background: '#f8fafc', border: '#e2e8f0', highlight: { background: '#f8fafc', border: '#e2e8f0' } };
+                    fontObj = { color: '#cbd5e1' };
+                    borderWidth = 1;
+                } else {
+                    colorObj = { background: '#f8fafc', border: '#e2e8f0', highlight: { background: '#f8fafc', border: '#e2e8f0' } };
+                    fontObj = { color: '#cbd5e1' };
+                    borderWidth = 1;
+                }
+
+                return { 
+                    id: node.id, 
+                    color: colorObj, 
+                    font: fontObj, 
+                    borderWidth: borderWidth,
+                    hidden: isHidden
+                };
+            });
+            nodes.update(nodesToUpdate);
+
+            const edgesToUpdate = rawEdges.map(edge => {
+                const isDirectlySelected = selectedNodesIds.has(edge.from) || selectedNodesIds.has(edge.to);
+                const isContextEdge = hideUnrelated && mRelatedNodes.has(edge.to) && visibleTracks.has(edge.from);
+
+                if (isDirectlySelected || isContextEdge) {
+                    const trackId = edge.from.startsWith('T_') ? edge.from : edge.to;
+                    const trackColor = tracksData[trackId] ? tracksData[trackId].color : '#cbd5e1';
+                    const edgeWidth = isDirectlySelected ? 3 : 1.5; 
+                    
+                    return { id: edge.id, color: { color: trackColor }, width: edgeWidth, dashes: !edge.isCore };
+                } else {
+                    return { id: edge.id, color: { color: 'transparent' }, width: 0 }; 
+                }
+            });
+            edges.update(edgesToUpdate);
+
+            const oldDynamicEdges = edges.get().filter(e => e.id.startsWith('DYN_'));
+            edges.remove(oldDynamicEdges);
+            const oldMandatoryNodes = nodes.get().filter(n => n.id.startsWith('M_'));
+            nodes.remove(oldMandatoryNodes);
+
+            if (selectedCourses.length > 0) {
+                let nodesToAddIds = new Set();
+                selectedCourses.forEach(cId => {
+                    if (cId.startsWith('M_')) nodesToAddIds.add(cId);
+                    (prereqMap[cId] || []).forEach(pId => { if (pId.startsWith('M_')) nodesToAddIds.add(pId); });
+                    (opensMap[cId] || []).forEach(oId => { if (oId.startsWith('M_')) nodesToAddIds.add(oId); });
+                });
+
+                let startX = 0, startY = 0;
+                const viewPos = network.getViewPosition();
+                startX = viewPos.x;
+                startY = viewPos.y;
+
+                let dynamicNodesArray = [];
+                nodesToAddIds.forEach(mId => {
+                    const mInfo = globalNodesDict[mId];
+                    const tooltipElement = document.createElement('div');
+                    tooltipElement.innerHTML = mInfo.tooltipHTML;
+                    
+                    let bgColor = '#475569';
+                    let borderColor = '#1e293b';
+                    
+                    if (selectedNodesIds.has(mId)) {
+                        bgColor = '#3b82f6';
+                        borderColor = '#1d4ed8';
+                    } else {
+                        let isPrereq = selectedCourses.some(selId => (prereqMap[selId] || []).includes(mId));
+                        let isOpen = selectedCourses.some(selId => (opensMap[selId] || []).includes(mId));
+                        
+                        if (isPrereq) {
+                            bgColor = '#ea580c';
+                            borderColor = '#c2410c';
+                        } else if (isOpen) {
+                            bgColor = '#10b981';
+                            borderColor = '#047857';
+                        }
+                    }
+
+                    dynamicNodesArray.push({
+                        id: mId, 
+                        label: mInfo.label, 
+                        group: 'mandatory', 
+                        title: tooltipElement,
+                        color: { 
+                            background: bgColor, 
+                            border: borderColor,
+                            highlight: { background: '#3b82f6', border: '#1d4ed8' }
+                        },
+                        font: { color: '#ffffff' },
+                        hidden: false,
+                        x: startX + (Math.random() * 40 - 20),
+                        y: startY + (Math.random() * 40 - 20)
+                    });
+                });
+                nodes.add(dynamicNodesArray);
+
+                const dynamicEdgesToAdd = [];
+                const addedEdges = new Set();
+
+                selectedCourses.forEach(cId => {
+                    (prereqMap[cId] || []).forEach(pId => {
+                        const edgeId = `DYN_PRE_${pId}_${cId}`;
+                        if (!addedEdges.has(edgeId)) {
+                            addedEdges.add(edgeId);
+                            dynamicEdgesToAdd.push({
+                                id: edgeId, from: pId, to: cId,
+                                color: { color: '#ea580c', highlight: '#ea580c' }, arrows: { to: { enabled: true, scaleFactor: 1.2 } },
+                                width: 2.5, smooth: { type: 'curvedCW', roundness: 0.2 }, dashes: false 
+                            });
+                        }
+                    });
+                    (opensMap[cId] || []).forEach(oId => {
+                        const edgeId = `DYN_OPEN_${cId}_${oId}`;
+                        if (!addedEdges.has(edgeId)) {
+                            addedEdges.add(edgeId);
+                            dynamicEdgesToAdd.push({
+                                id: edgeId, from: cId, to: oId,
+                                color: { color: '#10b981', highlight: '#10b981' }, arrows: { to: { enabled: true, scaleFactor: 1.2 } },
+                                width: 2.5, smooth: { type: 'curvedCW', roundness: 0.2 }, dashes: false
+                            });
+                        }
+                    });
+                });
+                edges.add(dynamicEdgesToAdd);
+            }
+
+            updateListUI();
+        }
+
+        function resetHighlight() {
+            selectedNodesIds.clear();
+            
+            nodes.update(rawNodes.map(node => ({ 
+                id: node.id, color: node.color, font: node.font, borderWidth: node.borderWidth, hidden: false 
+            })));
+            edges.update(rawEdges.map(edge => ({ 
+                id: edge.id, color: { color: '#e2e8f0' }, width: 1.5, dashes: !edge.isCore 
+            })));
+            
+            const oldDynamicEdges = edges.get().filter(e => e.id.startsWith('DYN_'));
+            edges.remove(oldDynamicEdges);
+            const oldMandatoryNodes = nodes.get().filter(n => n.id.startsWith('M_'));
+            nodes.remove(oldMandatoryNodes);
+
+            network.unselectAll();
+            updateListUI();
+        }
+
+        document.getElementById('myScheduleToggle').addEventListener('change', updateListUI);
+
+        function updateListUI() {
+            const isScheduleFiltered = document.getElementById('myScheduleToggle').checked;
+            
+            let allConnectedNodes = new Set();
+            let tracksSelected = false;
+
+            selectedNodesIds.forEach(id => {
+                if (id.startsWith('T_')) tracksSelected = true;
+                if (id.startsWith('T_') || id.startsWith('C_')) {
+                    const connected = network.getConnectedNodes(id);
+                    connected.forEach(cId => allConnectedNodes.add(cId));
+                }
+            });
+
+            const selectedCourses = Array.from(selectedNodesIds).filter(id => id.startsWith('C_') || id.startsWith('M_'));
+            let recursivePrereqs = new Set();
+            let recursiveOpens = new Set();
+            
+            selectedCourses.forEach(cId => {
+                const pre = getRecursiveDependencies(cId, prereqMap);
+                const open = getRecursiveDependencies(cId, opensMap);
+                pre.forEach(x => recursivePrereqs.add(x));
+                open.forEach(x => recursiveOpens.add(x));
+            });
+
+            document.querySelectorAll('#tracks-list .list-btn').forEach(btn => {
+                btn.classList.remove('active-track');
+                if (selectedNodesIds.has(btn.dataset.id)) btn.classList.add('active-track');
+            });
+
+            document.querySelectorAll('.course-item-wrapper').forEach(wrapper => {
+                const btn = wrapper.querySelector('button');
+                const btnId = btn.dataset.id;
+                const isMandatory = btnId.startsWith('M_');
+                
+                btn.classList.remove('active-course', 'highlighted-relation', 'prereq-course', 'opens-course');
+                
+                if (selectedNodesIds.has(btnId)) {
+                    btn.classList.add('active-course');
+                } else if (recursivePrereqs.has(btnId)) {
+                    btn.classList.add('prereq-course'); 
+                } else if (recursiveOpens.has(btnId)) {
+                    btn.classList.add('opens-course'); 
+                } else if (!isMandatory && allConnectedNodes.has(btnId)) {
+                    btn.classList.add('highlighted-relation');
+                }
+
+                if (isScheduleFiltered && tracksSelected && !isMandatory) {
+                    if (allConnectedNodes.has(btnId) || selectedNodesIds.has(btnId)) {
+                        wrapper.style.display = 'block';
+                    } else {
+                        wrapper.style.display = 'none';
+                    }
+                } else {
+                    wrapper.style.display = 'block'; 
+                }
+            });
+
+            document.querySelectorAll('.semester-section').forEach(section => {
+                const wrappers = section.querySelectorAll('.course-item-wrapper');
+                let hasVisible = false;
+                wrappers.forEach(w => { if (w.style.display !== 'none') hasVisible = true; });
+                section.style.display = hasVisible ? 'block' : 'none';
+            });
+        }
+
+        network.on("click", function (params) {
+            if (params.nodes.length > 0) {
+                handleNodeSelection(params.nodes[0]);
+                const nodesToSelect = Array.from(selectedNodesIds).filter(id => nodes.get(id) !== null);
+                network.selectNodes(nodesToSelect);
+            } else {
+                resetHighlight();
+            }
+        });
+
+        // Tooltip rendering logic - Ohad Heifetz
+        const listTooltip = document.getElementById('list-tooltip');
+        function showListTooltip(e, html) {
+            listTooltip.innerHTML = html;
+            listTooltip.classList.remove('hidden');
+            moveListTooltip(e);
+        }
+        function moveListTooltip(e) {
+            let x = e.pageX + 15; let y = e.pageY + 15;
+            const rect = listTooltip.getBoundingClientRect();
+            if (x + rect.width > window.innerWidth) x = e.pageX - rect.width - 15;
+            if (y + rect.height > window.innerHeight) y = e.pageY - rect.height - 15;
+            listTooltip.style.left = x + 'px'; listTooltip.style.top = y + 'px';
+        }
+        function hideListTooltip() { listTooltip.classList.add('hidden'); }
+
+        function buildLists() {
+            const tracksList = document.getElementById('tracks-list');
+            const coursesListContainer = document.getElementById('courses-list-container');
+
+            const sortedTracks = rawNodes.filter(n => n.group === 'track').sort((a, b) => a.label.localeCompare(b.label));
+            sortedTracks.forEach(node => {
+                const btn = document.createElement('button');
+                btn.className = 'list-btn px-3 py-1.5 md:px-4 md:py-2 text-xs md:text-sm font-medium rounded-full bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 focus:outline-none';
+                btn.textContent = node.label; 
+                btn.dataset.id = node.id;
+                btn.addEventListener('click', () => { 
+                    handleNodeSelection(node.id); 
+                    const toSelect = Array.from(selectedNodesIds).filter(id => nodes.get(id) !== null);
+                    network.selectNodes(toSelect); 
+                    document.getElementById('network-container').scrollIntoView({ behavior: 'smooth', block: 'end' });
+                });
+                tracksList.appendChild(btn);
+            });
+
+            const groupedCourses = { "1": [], "2": [], "3": [], "4": [], "5": [], "6": [], "7": [], "7 או 8": [], "8": [], "ללא שיוך סמסטריאלי": [] };
+
+            Object.values(globalNodesDict).forEach(course => {
+                const sem = course.data.semester || "ללא שיוך סמסטריאלי";
+                if (!groupedCourses[sem]) groupedCourses[sem] = []; 
+                groupedCourses[sem].push(course);
+            });
+
+            const semOrder = ["1", "2", "3", "4", "5", "6", "7", "7 או 8", "8", "ללא שיוך סמסטריאלי"];
+
+            semOrder.forEach(sem => {
+                if (!groupedCourses[sem] || groupedCourses[sem].length === 0) return;
+                
+                groupedCourses[sem].sort((a, b) => {
+                    if (a.isMandatory && !b.isMandatory) return -1;
+                    if (!a.isMandatory && b.isMandatory) return 1;
+                    return a.label.localeCompare(b.label);
+                });
+
+                const sectionDiv = document.createElement('div');
+                sectionDiv.className = 'semester-section';
+                const header = document.createElement('h3');
+                header.className = 'text-sm font-bold text-slate-500 mb-3 border-b border-slate-200 pb-1';
+                header.textContent = sem === "ללא שיוך סמסטריאלי" ? sem : `סמסטר ${sem}`;
+                sectionDiv.appendChild(header);
+
+                const buttonsContainer = document.createElement('div');
+                buttonsContainer.className = 'flex flex-wrap gap-2';
+
+                groupedCourses[sem].forEach(course => {
+                    const wrapper = document.createElement('div');
+                    wrapper.className = 'course-item-wrapper';
+
+                    const btn = document.createElement('button');
+                    let baseClasses = 'list-btn px-3 py-1.5 md:px-4 md:py-2 text-xs md:text-sm rounded-full focus:outline-none transition-all duration-200';
+                    
+                    if (course.isMandatory) {
+                        baseClasses += ' mandatory-course border';
+                    } else if (course.isCoreGlobally) {
+                        baseClasses += ' bg-white text-slate-700 border-2 border-slate-500 font-bold hover:bg-slate-100';
+                    } else {
+                        baseClasses += ' bg-white text-slate-700 border border-slate-300 font-medium hover:bg-slate-100';
+                    }
+                    
+                    btn.className = baseClasses;
+                    btn.textContent = course.hasOpens ? course.label + ' 🔑' : course.label; 
+                    btn.dataset.id = course.id;
+                    
+                    btn.addEventListener('click', () => { 
+                        handleNodeSelection(course.id); 
+                        const toSelect = Array.from(selectedNodesIds).filter(id => nodes.get(id) !== null);
+                        network.selectNodes(toSelect);
+                        document.getElementById('network-container').scrollIntoView({ behavior: 'smooth', block: 'end' });
+                    });
+                    
+                    btn.addEventListener('mouseenter', (e) => showListTooltip(e, course.tooltipHTML));
+                    btn.addEventListener('mousemove', (e) => moveListTooltip(e));
+                    btn.addEventListener('mouseleave', () => hideListTooltip());
+
+                    wrapper.appendChild(btn);
+                    buttonsContainer.appendChild(wrapper);
+                });
+
+                sectionDiv.appendChild(buttonsContainer);
+                coursesListContainer.appendChild(sectionDiv);
+            });
+        }
+
+        buildLists();
+    </script>
+</body>
+</html>
